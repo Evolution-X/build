@@ -1334,36 +1334,25 @@ if [[ "$USE_LEFTOVERS" -eq 1 ]]; then
 fi
 
 function setup_ccache() {
-    # check and set ccache path on envsetup
-    if [ -z "${CCACHE_EXEC}" ]; then
-        if command -v ccache &>/dev/null; then
-            export USE_CCACHE=1
-            export CCACHE_EXEC=$(command -v ccache)
-            [ -z "${CCACHE_DIR}" ] && export CCACHE_DIR="$HOME/.ccache"
-            echo "ccache directory found, CCACHE_DIR set to: $CCACHE_DIR" >&2
+    # ccache is opt-in: only set it up when USE_CCACHE=1 or true
+    case "${USE_CCACHE}" in 1|true) ;; *) return ;; esac
+    case "${USE_RBE}" in 1|true) return ;; esac
+    [[ "${CCACHE_DISABLE}" == "1" || -n "${CCACHE_EXEC}" ]] && return
 
-            CCACHE_MAXSIZE="${CCACHE_MAXSIZE:-40G}"
-            DIRECT_MODE="${DIRECT_MODE:-false}"
+    if ! command -v ccache &>/dev/null; then
+        echo "Warning: USE_CCACHE is set but ccache was not found." >&2
+        return
+    fi
+    export CCACHE_EXEC=$(command -v ccache)
+    [ -z "${CCACHE_DIR}" ] && export CCACHE_DIR="$HOME/.ccache"
+    echo "ccache enabled: CCACHE_EXEC=$CCACHE_EXEC, CCACHE_DIR=$CCACHE_DIR" >&2
 
-            $CCACHE_EXEC -o compression=true -o direct_mode="${DIRECT_MODE}" -M "${CCACHE_MAXSIZE}" \
-                && echo "ccache enabled, CCACHE_EXEC set to: $CCACHE_EXEC, CCACHE_MAXSIZE set to: $CCACHE_MAXSIZE, direct_mode set to: $DIRECT_MODE" >&2 \
-                || echo "Warning: Could not set cache size limit. Please check ccache configuration." >&2
-
-            if [ -d "$CCACHE_DIR" ]; then
-                CURRENT_CCACHE_SIZE_BYTES=$(du -sb "$CCACHE_DIR" 2>/dev/null | awk '{print $1}')
-                CURRENT_CCACHE_SIZE_GB=$(echo "$CURRENT_CCACHE_SIZE_BYTES" | awk '{printf "%.2f\n", $1 / 1000 / 1000 / 1000}')
-
-                if [ -n "$CURRENT_CCACHE_SIZE_GB" ]; then
-                    echo "Current ccache size is: ${CURRENT_CCACHE_SIZE_GB} GB" >&2
-                else
-                    echo "No cached files in ccache." >&2
-                fi
-            else
-                echo "Warning: ccache directory does not exist: $CCACHE_DIR" >&2
-            fi
-        else
-            echo "Error: ccache not found. Please install ccache." >&2
-        fi
+    # Only change the cache configuration when asked to
+    if [ -n "${CCACHE_MAXSIZE}" ]; then
+        "$CCACHE_EXEC" -M "${CCACHE_MAXSIZE}" >&2
+    fi
+    if [ -n "${DIRECT_MODE}" ]; then
+        "$CCACHE_EXEC" -o direct_mode="${DIRECT_MODE}"
     fi
 }
 
